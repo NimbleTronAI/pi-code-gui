@@ -3,7 +3,10 @@ name: Release PR for dependency updates
 # After every push to main, keep one "Release X" PR open (branch release/next) while main holds
 # Dependabot updates to package.json / pnpm-lock.yaml that have not shipped; close it once they
 # have. It bumps the patch version on top of main and is set to auto-merge, so merging it releases
-# through release.yml. See the header of scripts/release-pr.mjs.
+# through release.yml. While the model catalog is behind the published pi-ai it opens no Release
+# PR and starts upstream-currency.yml instead, whose pi-ai PR releases the updates with it (so
+# release.yml never refuses a Release PR and no version number is skipped). See the header of
+# scripts/release-pr.mjs.
 on:
   push:
     branches: [main]
@@ -18,10 +21,12 @@ concurrency:
 jobs:
   release-pr:
     runs-on: ubuntu-latest
-    # Writes go through the bot App's token; this job's token only approves the App's PR.
+    # Writes go through the bot App's token; this job's token approves the App's PR and starts
+    # upstream-currency.yml when the catalog is behind (the App has no Actions permission).
     permissions:
       contents: read
       pull-requests: write
+      actions: write
     env:
       BOT_APP_ID: ${{ vars.UPSTREAM_BOT_APP_ID || secrets.UPSTREAM_BOT_APP_ID }}
       BOT_KEY_SET: ${{ secrets.UPSTREAM_BOT_PRIVATE_KEY != '' }}
