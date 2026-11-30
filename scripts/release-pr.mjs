@@ -17,6 +17,16 @@
 //
 // NO VERSION IN NAMES: the branch is always `release/next`; the version is read from main's
 // package.json each time, so a hand bump to 0.3.0 makes the next automatic release 0.3.1.
+//
+// WAITS FOR A CURRENT CATALOG: release.yml refuses to tag a version whose model catalog is
+// behind the published pi-ai. A Release PR opened while it is behind merges and is then refused,
+// and the upstream PR that fixes the catalog bumps the version again, so a number is skipped
+// (0.2.11 on 2026-11-25, 0.2.13 on 2026-11-30, both after Dependabot ran before the Monday
+// upstream-currency schedule, which GitHub starts hours late or not at all). So when the catalog
+// is behind, this script opens no Release PR (closing an open one) and starts upstream-currency.yml
+// instead. Its pi-ai PR bumps the version and releases, shipping the Dependabot updates with it;
+// on that push nothing is left unshipped and no Release PR is needed. npm unreachable → proceed,
+// as release.yml's own check does.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -38,6 +48,26 @@ export function shippingDependabotMerges(entries) {
     .map((e) => ({ ...e, m: e.subject.match(/^Merge pull request #(\d+) from [^/\s]+\/(dependabot\/\S+)/) }))
     .filter((e) => e.m && e.files.some((f) => SHIPPING_FILES.includes(f)))
     .map((e) => ({ sha: e.sha, number: Number(e.m[1]), branch: e.m[2] }));
+}
+
+/** -1 / 0 / 1 for plain x.y.z versions (pi-ai's are). */
+export function cmpVersion(a, b) {
+  const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) { return (pa[i] ?? 0) < (pb[i] ?? 0) ? -1 : 1; }
+  }
+  return 0;
+}
+
+/** What to do after a push to main.
+ *  merges: shipping Dependabot merges since the last tag; stamped: the pi-ai version main's catalog
+ *  was generated from; latest: npm's latest pi-ai, or null if npm could not be reached.
+ *  → "none" (nothing to release), "defer" (catalog behind: no Release PR, start upstream-currency),
+ *    "release" (open or refresh the Release PR). */
+export function releaseDecision({ merges, stamped, latest }) {
+  if (!merges.length) { return "none"; }
+  if (stamped && latest && cmpVersion(stamped, latest) < 0) { return "defer"; }
+  return "release";
 }
 
 export function composeReleaseBody(version, since, merges) {
@@ -70,7 +100,30 @@ function run(cmd, args, { allowFail = false, mutates = false, env } = {}) {
 const git = (a, o) => run("git", a, o);
 const gh = (a, o) => run("gh", a, o);
 
-function main() {
+async function latestPiAi() {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 5000);
+  try {
+    const res = await fetch("https://registry.npmjs.org/@earendil-works%2Fpi-ai", {
+      headers: { accept: "application/vnd.npm.install-v1+json" }, signal: ac.signal,
+    });
+    if (!res.ok) { return null; }
+    return (await res.json())?.["dist-tags"]?.latest ?? null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
+/** Start upstream-currency.yml unless a run is already queued or going. Uses the workflow's own
+ *  token (APPROVER_TOKEN, with actions: write): the bot App has no Actions permission. */
+function startUpstreamCurrency() {
+  const env = { GH_TOKEN: process.env.APPROVER_TOKEN };
+  const active = ["queued", "in_progress", "waiting", "pending", "requested"];
+  const runs = JSON.parse(gh(["run", "list", "--workflow", "upstream-currency.yml", "--limit", "10", "--json", "status"], { env, allowFail: true }) || "[]");
+  if (runs.some((r) => active.includes(r.status))) { return "already running"; }
+  gh(["workflow", "run", "upstream-currency.yml", "--ref", "main"], { env, mutates: true });
+  return "started";
+}
+
+async function main() {
   git(["fetch", "--quiet", "--tags", "origin", "main"]);
   const pkgText = git(["show", "origin/main:package.json"]);
   const { from: current, to: next, text: bumped } = bumpPatchVersion(pkgText);
@@ -93,7 +146,22 @@ function main() {
   const merges = shippingDependabotMerges(entries);
   const existing = openPr();
 
-  if (!merges.length) {
+  const stamped = JSON.parse(git(["show", "origin/main:src/model-registry.generated.json"])).piAiVersion;
+  const latest = merges.length ? await latestPiAi() : null;
+  const decision = releaseDecision({ merges, stamped, latest });
+
+  if (decision === "defer") {
+    const why = `the model catalog is at pi-ai ${stamped} but ${latest} is published, and release.yml would refuse to tag it`;
+    if (existing) {
+      gh(["pr", "close", String(existing.number), "--delete-branch", "--comment", `Closed for now: ${why}. Upstream currency updates the catalog; its PR releases these updates with it.`], { mutates: true });
+    }
+    const started = startUpstreamCurrency();
+    const msg = `No Release PR yet: ${why}. Upstream currency ${started}; its pi-ai PR bumps the version and ships ${merges.map((m) => `#${m.number}`).join(", ")} with it.${existing ? ` Closed #${existing.number}.` : ""}`;
+    console.log(`::notice title=Release waits for the model catalog::${msg}`);
+    return;
+  }
+
+  if (decision === "none") {
     if (existing) {
       gh(["pr", "close", String(existing.number), "--delete-branch", "--comment", `Nothing left to release: no Dependabot update has merged since ${tag}.`], { mutates: true });
       console.log(`Closed #${existing.number}: nothing unreleased since ${tag}.`);
@@ -150,5 +218,5 @@ function main() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  try { main(); } catch (e) { console.error(e.message); process.exit(1); }
+  main().catch((e) => { console.error(e.message); process.exit(1); });
 }

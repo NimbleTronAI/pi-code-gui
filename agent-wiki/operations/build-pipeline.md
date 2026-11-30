@@ -123,13 +123,13 @@ Dependabot PRs themselves no longer carry a version bump: they used to (`dependa
 removed 2026-11-24), so every second open PR conflicted on the version line once the first
 merged, and Dependabot will not rebase a branch with someone else's commit on it (#113). The
 branch name carries no version; the version is main's plus one patch, so a hand bump to 0.3.0
-makes the next automatic release 0.3.1. (At 1.0 the `marketplace` environment's `v0.*` tag
+makes the next automatic release 0.3.1. **The release PR waits for a current model catalog:** when main's catalog is behind the published pi-ai (which `release.yml` would refuse to tag), it opens no release PR, closes an open one, and starts `upstream-currency.yml` instead, with a notice on the run. That run's pi-ai PR bumps the version and releases, shipping the Dependabot updates with it. Before this, a release PR merged, was refused at the tag, and the pi-ai PR bumped again, skipping a number (0.2.11, 0.2.13). The Monday schedule can't guarantee the order: GitHub starts scheduled runs hours late or drops them, and pi publishes any day. (At 1.0 the `marketplace` environment's `v0.*` tag
 rule must become `v*`.) All of these are pushed by an org GitHub App, whose pushes and PRs start
 CI like anyone's, and **they merge themselves** once CI passes: Dependabot minor/patch PRs
 (`dependabot-auto-merge.yml`), every pi-ai PR whose checks passed, and the release PR. See
 [Upstream bump PRs](upstream-bump-prs.md).
 
-> **Last updated:** 2026-11-24 — publish dispatch retried; release.yml checks the tag on the remote (shallow checkouts
+> **Last updated:** 2026-11-30 — the release PR defers to upstream-currency while the catalog is behind, so no Release PR is refused and no version skipped. 2026-11-24 — publish dispatch retried; release.yml checks the tag on the remote (shallow checkouts
 > have no tags); bot PRs that release: the upstream-currency PRs, pushed by an org GitHub App.
 > **Earlier:** 2026-08-31 — documented the release/publish chain, the tag-ref
 > requirement, the absent approval gate, and the publish-time supply-chain scan.
