@@ -497,7 +497,7 @@
     "@earendil-works/pi-ai": "^1.6.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "~26.6.6",
+    "@types/node": "~26.6.11",
     "@types/vscode": "^1.125.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
@@ -508,7 +508,7 @@
     "npm-run-all2": "^9.1.0",
     "ovsx": "^1.4.0",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.73.0",
+    "typescript-eslint": "^8.74.0",
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
