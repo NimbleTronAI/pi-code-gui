@@ -116,6 +116,38 @@ Verified on 1.5.2 and 1.6.0, and it fails on a deliberately dropped thinking-del
    no longer needed. The author email is unverified text anyway; main's signed-commit rule is the
    real check.
 
+5. Repo Actions **event policy** allowing `pull_request_target` for
+   `dependabot-auto-merge.yml` only. Since 2026-12-02 GitHub blocks `pull_request_target` by
+   default in public repositories unless an Actions event policy allows it; a blocked run ends in
+   `startup_failure` with no jobs and no log (#131, 2026-12-07, the first Dependabot PR after the
+   cutoff). The workflow needs the event, because Dependabot-triggered `pull_request` runs cannot
+   read Actions secrets and the bot App's key is one, and it is safe with it: it checks out and runs
+   nothing from the PR, and acts only for Dependabot. Created through the API (policy 26009,
+   https://github.com/NimbleTronAI/pi-code-gui/settings/actions/rules/26009):
+
+   ```bash
+   gh api -X POST repos/NimbleTronAI/pi-code-gui/actions/policies \
+     -H "X-GitHub-Api-Version: 2026-03-10" --input - <<'JSON'
+   {"name":"Allow pull_request_target for Dependabot auto-merge","enforcement":"active",
+    "conditions":{"workflow_path":{"include":[".github/workflows/dependabot-auto-merge.yml"],"exclude":[]}},
+    "rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target"]}}]}
+   JSON
+   ```
+
+   **Allowed events is an allowlist:** a workflow the policy targets may run on the listed events
+   only, so never widen its target to other workflows (CI, release) or they stop starting.
+   Enforcement must be `active`; `evaluate` only records, and is Enterprise-only. A new
+   `pull_request_target` workflow needs its own path added (after the same safety review), or it
+   fails to start. Blocked runs show under Settings → Actions → **Policy insights**. The first
+   POST returned 404 and the identical retry succeeded, so a 404 there most likely means the token
+   could not write at that moment (GitHub answers 404 rather than 403 to hide what it refuses).
+
+   **Retrying a blocked Dependabot PR:** the workflow runs on `opened`/`reopened` only, and acts
+   only when Dependabot is the actor, so reopening by hand runs it as *skipped*. Closing a
+   *grouped* Dependabot PR deletes its branch at once, so `@dependabot reopen` cannot work either;
+   use Insights → Dependency graph → Dependabot → **Check for updates**, which opens a fresh PR
+   (#132 did, and released v0.2.15 unattended).
+
 The same App makes the signed "Release X" commit on `release/next` (`release-pr.yml`) and
 enables auto-merge on Dependabot minor/patch PRs (`dependabot-auto-merge.yml`).
 
@@ -125,4 +157,4 @@ secret.
 Related: [Build Pipeline](build-pipeline.md), [SDK Resolution](sdk-resolution.md),
 [Open items](open-items.md).
 
-> **Last updated:** 2026-11-30 — `release-pr.yml` starts this workflow (workflow_dispatch) when a Dependabot update is waiting and the catalog is behind ([Build Pipeline](build-pipeline.md)). 2026-11-25 — the author-email ruleset allows the bot identities by regex instead of a bypass list (auto-merge never uses a bypass); first unattended chain Dependabot → Release PR → upstream PRs → v0.2.12. 2026-11-24 — created: the currency issue became PRs (branch `ci/upstream-bump-prs`); live check moved to the faux provider, so no API key; bot commits signed through the API and pushed by an org GitHub App on the ruleset's bypass list; a stuck run now fails; the pi-ai note names the tested SDK; auto-merge for every passing bot PR and Dependabot minor/patch; Dependabot releases via one release/next PR instead of per-PR bumps.
+> **Last updated:** 2026-12-07 — setup step 5: repo Actions event policy allowing `pull_request_target` for the auto-merge workflow (GitHub blocks it by default in public repos since 2026-12-02). 2026-11-30 — `release-pr.yml` starts this workflow (workflow_dispatch) when a Dependabot update is waiting and the catalog is behind ([Build Pipeline](build-pipeline.md)). 2026-11-25 — the author-email ruleset allows the bot identities by regex instead of a bypass list (auto-merge never uses a bypass); first unattended chain Dependabot → Release PR → upstream PRs → v0.2.12. 2026-11-24 — created: the currency issue became PRs (branch `ci/upstream-bump-prs`); live check moved to the faux provider, so no API key; bot commits signed through the API and pushed by an org GitHub App on the ruleset's bypass list; a stuck run now fails; the pi-ai note names the tested SDK; auto-merge for every passing bot PR and Dependabot minor/patch; Dependabot releases via one release/next PR instead of per-PR bumps.
