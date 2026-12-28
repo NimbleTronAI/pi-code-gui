@@ -1,5 +1,10 @@
 # Change Log
 
+## [0.2.17]
+
+### Changed
+- **Model catalog refreshed to pi-ai 1.12.0**, with its current models and prices, and tested against pi-coding-agent 1.12.0.
+
 ## [0.2.16]
 
 ### Changed
