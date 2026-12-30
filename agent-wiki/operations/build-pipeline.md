@@ -119,7 +119,7 @@ adds a CHANGELOG line itself, and the **"Release X" PR** on `release/next` from 
 (`scripts/release-pr.mjs`). After every push to main, that workflow keeps one release PR open
 while main holds Dependabot updates to `package.json`/`pnpm-lock.yaml` that have not shipped, and
 closes it once they have; Actions and dev-container updates ship nothing and start no release.
-Dependabot PRs themselves no longer carry a version bump: they used to (`dependabot-version-bump.yml`,
+**Dependabot's 3-day package age vs a fresh pi-ai.** Dependabot runs each pnpm update with `--config.minimum-release-age=4320`, and pnpm applies it to everything it resolves, including the pi-ai already on main. Whenever main held a pi-ai younger than 3 days, every npm update failed (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`, reported as `update_not_possible`): 2026-12-14 and 2026-12-28, and #138's seven updates were closed unmerged. `pnpm-workspace.yaml` therefore lists `@earendil-works/*` under `minimumReleaseAgeExclude`; those packages reach main only through `upstream-currency.yml`. The setting does nothing where no minimum age is set (local installs, CI). Dependabot PRs themselves no longer carry a version bump: they used to (`dependabot-version-bump.yml`,
 removed 2026-11-24), so every second open PR conflicted on the version line once the first
 merged, and Dependabot will not rebase a branch with someone else's commit on it (#113). The
 branch name carries no version; the version is main's plus one patch, so a hand bump to 0.3.0
@@ -129,7 +129,7 @@ CI like anyone's, and **they merge themselves** once CI passes: Dependabot minor
 (`dependabot-auto-merge.yml`), every pi-ai PR whose checks passed, and the release PR. See
 [Upstream bump PRs](upstream-bump-prs.md).
 
-> **Last updated:** 2026-11-30 — the release PR defers to upstream-currency while the catalog is behind, so no Release PR is refused and no version skipped. 2026-11-24 — publish dispatch retried; release.yml checks the tag on the remote (shallow checkouts
+> **Last updated:** 2026-12-30 — `@earendil-works/*` exempt from Dependabot's 3-day minimum package age (it blocked every npm update while main held a pi-ai under 3 days old). 2026-11-30 — the release PR defers to upstream-currency while the catalog is behind, so no Release PR is refused and no version skipped. 2026-11-24 — publish dispatch retried; release.yml checks the tag on the remote (shallow checkouts
 > have no tags); bot PRs that release: the upstream-currency PRs, pushed by an org GitHub App.
 > **Earlier:** 2026-08-31 — documented the release/publish chain, the tag-ref
 > requirement, the absent approval gate, and the publish-time supply-chain scan.

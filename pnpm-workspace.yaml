@@ -1,2 +1,12 @@
 allowBuilds:
   esbuild: true
+
+# Dependabot runs every pnpm update with --config.minimum-release-age=4320 (3 days), and pnpm applies
+# that to the whole tree it resolves, including the pi-ai ALREADY on main. So whenever main holds a
+# pi-ai younger than 3 days (pi publishes Fri-Sun, upstream-currency.yml takes it before Monday's
+# Dependabot run), every npm update fails with ERR_PNPM_NO_MATURE_MATCHING_VERSION and Dependabot
+# reports update_not_possible (2026-12-14, 2026-12-28; #138 closed unmerged). pi-ai and its
+# @earendil-works siblings reach main only through upstream-currency.yml, after its live check, so
+# Dependabot's age rule has nothing to add for them. Ignored when no minimum-release-age is set.
+minimumReleaseAgeExclude:
+  - "@earendil-works/*"
