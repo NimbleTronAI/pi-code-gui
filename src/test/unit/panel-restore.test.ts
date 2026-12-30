@@ -63,6 +63,6 @@ test("resolvePanelLocation: only an explicit \"active\" moves the chat into the 
 test("resolvePanelLocation: anything unrecognised falls back to the historical behaviour", () => {
   // A hand-edited settings.json or a value from a newer version must not stop a chat opening.
   for (const bad of [undefined, null, "", "Active", "split", "two"]) {
-    assert.equal(resolvePanelLocation(bad as string | undefined), "beside", JSON.stringify(bad));
+    assert.equal(resolvePanelLocation(bad), "beside", JSON.stringify(bad));
   }
 });
